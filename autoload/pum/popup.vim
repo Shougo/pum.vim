@@ -1958,6 +1958,11 @@ function s:setup_autocmds_and_state(
       let pattern = a:pum.orig_input
             \ ->escape('~"*\.^$[]')
             \ ->substitute('\w\ze.', '\0[^\0]\\{-}', 'g')
+      " matchadd() does not use 'ignorecase': follow it (and 'smartcase')
+      " as the search does.
+      if &ignorecase && !(&smartcase && a:pum.orig_input =~# '\u')
+        let pattern = '\c' .. pattern
+      endif
       call matchadd(
             \ a:options.highlight_matches, pattern, 0, a:pum.matched_id,
             \ #{ window: a:pum.id })

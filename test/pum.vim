@@ -586,3 +586,37 @@ function! Test_previewer_default() abort
 
   let &runtimepath = &runtimepath->substitute(',' .. dir, '', '')
 endfunction
+
+" The pattern of highlight_matches: matchadd() does not use 'ignorecase', so
+" the pattern follows it and 'smartcase'.
+function! PumTestMatchPattern() abort
+  call pum#open(1, [#{ word: 'ABCdef' }, #{ word: 'abcxyz' }], 'i')
+  let pum = pum#_get()
+  let ms = getmatches(pum.id)->filter({ _, m -> m.id == pum.matched_id })
+  let g:pum_test_pattern = ms->empty() ? '' : ms[0].pattern
+  call pum#close()
+endfunction
+function! s:match_pattern(input) abort
+  let g:pum_test_pattern = v:null
+  call setline(1, '')
+  " Open the popup in Insert mode, after the input.
+  call feedkeys('i' .. a:input .. "\<Cmd>call PumTestMatchPattern()\<CR>\<Esc>", 'xt')
+  return g:pum_test_pattern
+endfunction
+
+function! Test_highlight_matches_case() abort
+  call Setup()
+  let [ic, scs] = [&ignorecase, &smartcase]
+  try
+    set noignorecase nosmartcase
+    call assert_equal('a[^a]\{-}b[^b]\{-}c', s:match_pattern('abc'))
+    set ignorecase nosmartcase
+    call assert_equal('\ca[^a]\{-}b[^b]\{-}c', s:match_pattern('abc'))
+    call assert_equal('\cA[^A]\{-}B[^B]\{-}c', s:match_pattern('ABc'))
+    set ignorecase smartcase
+    call assert_equal('\ca[^a]\{-}b[^b]\{-}c', s:match_pattern('abc'))
+    call assert_equal('A[^A]\{-}B[^B]\{-}c', s:match_pattern('ABc'))
+  finally
+    let [&ignorecase, &smartcase] = [ic, scs]
+  endtry
+endfunction

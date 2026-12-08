@@ -177,6 +177,7 @@ highlight_lead
                                                 *pum-option-highlight_matches*
 highlight_matches
 		The input matches highlight of candidates.
+		The matches follow 'ignorecase' and 'smartcase'.
 
 		Default: "PmenuMatch"
 

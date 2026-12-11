@@ -1906,6 +1906,44 @@ function s:create_vim_popup(
   return a:pum
 endfunction
 
+" The pattern of highlight_matches: the input, in the abbr column only (the
+" other columns are not matched by the input). An empty input has no matches
+" ("\c" alone would match at every column, and a zero-width match highlights
+" the character under it).
+"
+" matchadd() does not use 'ignorecase': follow it (and 'smartcase') as the
+" search does.
+function s:highlight_matches_pattern(
+      \ pum, options, max_columns, abbr_width) abort
+  if a:pum.orig_input ==# ''
+    return ''
+  endif
+
+  " The screen columns of the abbr column.
+  let start = s:highlight_offset(a:pum, a:options) + 1
+  let found = v:false
+  for [name, width] in a:max_columns
+    if name ==# 'abbr'
+      let found = v:true
+      break
+    endif
+    let start += width
+  endfor
+  if !found
+    return ''
+  endif
+  const end = start + a:abbr_width
+
+  let pattern = a:pum.orig_input
+        \ ->escape('~"*\.^$[]')
+        \ ->substitute('\w\ze.', '\0[^\0]\\{-}', 'g')
+  let pattern = printf('\%%>%dv\%%(%s\)\%%<%dv', start - 1, pattern, end + 1)
+  if &ignorecase && !(&smartcase && a:pum.orig_input =~# '\u')
+    let pattern = '\c' .. pattern
+  endif
+  return pattern
+endfunction
+
 " Setup autocmds for popup lifecycle and store popup state
 "
 " Configures mode-specific autocmds for automatic popup closing and text change
@@ -1954,15 +1992,9 @@ function s:setup_autocmds_and_state(
 
     " Highlight matching text
     silent! call matchdelete(a:pum.matched_id, a:pum.id)
-    if a:options.highlight_matches !=# ''
-      let pattern = a:pum.orig_input
-            \ ->escape('~"*\.^$[]')
-            \ ->substitute('\w\ze.', '\0[^\0]\\{-}', 'g')
-      " matchadd() does not use 'ignorecase': follow it (and 'smartcase')
-      " as the search does.
-      if &ignorecase && !(&smartcase && a:pum.orig_input =~# '\u')
-        let pattern = '\c' .. pattern
-      endif
+    const pattern = s:highlight_matches_pattern(
+          \ a:pum, a:options, a:max_columns, a:dimensions.abbr_width)
+    if a:options.highlight_matches !=# '' && pattern !=# ''
       call matchadd(
             \ a:options.highlight_matches, pattern, 0, a:pum.matched_id,
             \ #{ window: a:pum.id })

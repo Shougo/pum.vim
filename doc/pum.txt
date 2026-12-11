@@ -178,6 +178,8 @@ highlight_lead
 highlight_matches
 		The input matches highlight of candidates.
 		The matches follow 'ignorecase' and 'smartcase'.
+		Only the "abbr" column is highlighted, and nothing is
+		highlighted when the input is empty.
 
 		Default: "PmenuMatch"
 

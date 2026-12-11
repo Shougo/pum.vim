@@ -588,16 +588,37 @@ function! Test_previewer_default() abort
 endfunction
 
 " The pattern of highlight_matches: matchadd() does not use 'ignorecase', so
-" the pattern follows it and 'smartcase'.
+" the pattern follows it and 'smartcase'. The pattern is limited to the abbr
+" column: "\%>{start}v\%(...\)\%<{end}v".
 function! PumTestMatchPattern() abort
-  call pum#open(1, [#{ word: 'ABCdef' }, #{ word: 'abcxyz' }], 'i')
+  call pum#open(1, g:pum_test_items, 'i')
   let pum = pum#_get()
   let ms = getmatches(pum.id)->filter({ _, m -> m.id == pum.matched_id })
   let g:pum_test_pattern = ms->empty() ? '' : ms[0].pattern
+  " The matched texts in the popup, as [line, text].
+  let g:pum_test_matched = []
+  if g:pum_test_pattern !=# ''
+    call win_execute(pum.id, 'call s:collect_matches(g:pum_test_pattern)')
+  endif
   call pum#close()
 endfunction
-function! s:match_pattern(input) abort
+function! s:collect_matches(pattern) abort
+  call cursor(1, 1)
+  let flags = 'cW'
+  while 1
+    let [lnum, col] = searchpos(a:pattern, flags)
+    if lnum == 0
+      break
+    endif
+    let [_, _, end] = getline(lnum)->matchstrpos(a:pattern, col - 1)
+    call add(g:pum_test_matched, [lnum, getline(lnum)[col - 1 : end - 1]])
+    let flags = 'W'
+  endwhile
+endfunction
+function! s:match_pattern(input, items = [
+      \ #{ word: 'ABCdef' }, #{ word: 'abcxyz' }]) abort
   let g:pum_test_pattern = v:null
+  let g:pum_test_items = a:items
   call setline(1, '')
   " Open the popup in Insert mode, after the input.
   call feedkeys('i' .. a:input .. "\<Cmd>call PumTestMatchPattern()\<CR>\<Esc>", 'xt')
@@ -607,16 +628,61 @@ endfunction
 function! Test_highlight_matches_case() abort
   call Setup()
   let [ic, scs] = [&ignorecase, &smartcase]
+  " The abbr column: the screen columns 1 to 14 (widened to 'pumwidth').
+  let [l, r] = ['\%>0v\%(', '\)\%<16v']
   try
     set noignorecase nosmartcase
-    call assert_equal('a[^a]\{-}b[^b]\{-}c', s:match_pattern('abc'))
+    call assert_equal(l .. 'a[^a]\{-}b[^b]\{-}c' .. r, s:match_pattern('abc'))
     set ignorecase nosmartcase
-    call assert_equal('\ca[^a]\{-}b[^b]\{-}c', s:match_pattern('abc'))
-    call assert_equal('\cA[^A]\{-}B[^B]\{-}c', s:match_pattern('ABc'))
+    call assert_equal('\c' .. l .. 'a[^a]\{-}b[^b]\{-}c' .. r,
+          \ s:match_pattern('abc'))
+    call assert_equal('\c' .. l .. 'A[^A]\{-}B[^B]\{-}c' .. r,
+          \ s:match_pattern('ABc'))
     set ignorecase smartcase
-    call assert_equal('\ca[^a]\{-}b[^b]\{-}c', s:match_pattern('abc'))
-    call assert_equal('A[^A]\{-}B[^B]\{-}c', s:match_pattern('ABc'))
+    call assert_equal('\c' .. l .. 'a[^a]\{-}b[^b]\{-}c' .. r,
+          \ s:match_pattern('abc'))
+    call assert_equal(l .. 'A[^A]\{-}B[^B]\{-}c' .. r, s:match_pattern('ABc'))
   finally
     let [&ignorecase, &smartcase] = [ic, scs]
+  endtry
+endfunction
+
+" An empty input (manual completion) highlights nothing: "\c" alone would
+" match at every column of the popup.
+function! Test_highlight_matches_empty_input() abort
+  call Setup()
+  let [ic, scs] = [&ignorecase, &smartcase]
+  try
+    set noignorecase nosmartcase
+    call assert_equal('', s:match_pattern(''))
+    set ignorecase smartcase
+    call assert_equal('', s:match_pattern(''))
+  finally
+    let [&ignorecase, &smartcase] = [ic, scs]
+  endtry
+endfunction
+
+" The input is matched in the abbr column only, not in the kind and the menu.
+function! Test_highlight_matches_abbr_only() abort
+  call Setup()
+  let [ic, scs] = [&ignorecase, &smartcase]
+  try
+    set ignorecase nosmartcase
+    call s:match_pattern('ab', [
+          \   #{ word: 'abc', kind: 'ab', menu: 'ab' },
+          \   #{ word: 'xyz', kind: 'AB', menu: 'xab' },
+          \ ])
+    call assert_equal([[1, 'ab']], g:pum_test_matched)
+
+    " With the padding (the popup starts after the input).
+    call pum#set_option(#{ padding: v:true })
+    call s:match_pattern('ab', [
+          \   #{ word: 'abc', menu: 'ab' },
+          \   #{ word: 'xyz', menu: 'ab' },
+          \ ])
+    call assert_equal([[1, 'ab']], g:pum_test_matched)
+  finally
+    let [&ignorecase, &smartcase] = [ic, scs]
+    call pum#_init_options()
   endtry
 endfunction
